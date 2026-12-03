@@ -163,7 +163,7 @@
         <svg class="sys-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>
         </svg>
-        <span>Sound Off</span>
+        <span class="audio-text">Sound Off</span>
       </button>
       <a href="https://x.com/CharlieSlugSOL" target="_blank" rel="noopener noreferrer" class="btn-icon btn-icon--social" title="Official X (@CharlieSlugSOL)" aria-label="Official X Profile" data-tooltip="X (@CharlieSlugSOL)">
         <svg class="sys-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -703,6 +703,35 @@ async function checkAgain() {
     else if (state.phase === 'wait1' || state.phase === 'wait2') { await confirmPending(); }
   } finally { state.busy = false; controls(); }
 }
+function relay(body) {
+  return request('/api/launch?send=1', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 20000);
+}
+// Transaction 2 only. The wallet signs; this site sends, and sends again until
+// the chain has it. Seen on mainnet 2026-09-17: a wallet's own send returned a
+// signature the chain never saw. The server checks every signature, so
+// whatever shape the wallet answers in is passed along as it is. A wallet that
+// cannot sign without sending, or answers unusably, falls back to its own send.
+async function signThenSend(p, built) {
+  var res = null;
+  try { res = await p.request({method: 'signTransaction', params: {message: built.signable}}); }
+  catch (e) { if (e && e.code === 4001) { throw e; } }
+  var signed = res && (res.transaction || res.signedTransaction || res.signature || res);
+  if (signed && typeof signed.serialize === 'function') { signed = signed.serialize(); }
+  if (signed && typeof signed !== 'string' && signed.length !== undefined) { signed = Array.from(signed); }
+  if (typeof signed === 'string' || Array.isArray(signed)) {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        var d = await relay({transaction: built.transaction, signed: signed});
+        return signatureOf(d.signature);
+      } catch (e) {
+        // "Not sent" is a verdict on the answer; anything else is the node, so ask again.
+        if (/^Not sent/.test(e.message)) { break; }
+        await sleep(1500);
+      }
+    }
+  }
+  return signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: built.signable}}));
+}
 async function send() {
   if (state.busy || (!state.built && state.phase === 'draft')) { return; }
   var second = state.phase === 'review2', p;
@@ -719,8 +748,8 @@ async function send() {
   timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Awaiting approval' : '1. Awaiting approval');
   say('sendNote', second ? 'Approve 2 of 2 in your wallet: set the split. Permanent once it confirms.' : 'Approve 1 of 2 in your wallet: create the coin. The split is not set yet.');
   try {
-    var res = await p.request({method: 'signAndSendTransaction', params: {message: (second ? state.enroll : state.built).signable}});
-    var sig = signatureOf(res);
+    var sig = second ? await signThenSend(p, state.enroll)
+      : signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: state.built.signable}}));
     if (second) { state.splitSig = sig; } else { state.createSig = sig; }
     state.phase = second ? 'wait2' : 'wait1';
     timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Split sent; awaiting confirmation' : '1. Coin sent', sig);
