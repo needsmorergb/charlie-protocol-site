@@ -163,7 +163,7 @@
         <svg class="sys-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>
         </svg>
-        <span>Sound Off</span>
+        <span class="audio-text">Sound Off</span>
       </button>
       <a href="https://x.com/CharlieSlugSOL" target="_blank" rel="noopener noreferrer" class="btn-icon btn-icon--social" title="Official X (@CharlieSlugSOL)" aria-label="Official X Profile" data-tooltip="X (@CharlieSlugSOL)">
         <svg class="sys-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
@@ -236,7 +236,7 @@
       <div><h3>The protocol row</h3>
         <p>Fixed at <strong>0.25% of each transaction</strong>. It buys and burns $CHARLIE, and it is what makes this coin part of Charlie Protocol. You cannot edit it.</p></div>
       <div><h3>Your rows</h3>
-        <p>Share the rest and must total 100%. The incinerator row is fixed: SOL sent to it is destroyed, and you choose how much, from 1% up. Every other row is a wallet that receives SOL.</p></div>
+        <p>pump pays a creator fee on each trade into the coin’s vault. The protocol row takes 0.25% of each transaction from it; your rows divide the rest of that fee and must total 100%. The incinerator row is fixed: SOL sent to it is destroyed, and you choose how much, from 1% up. Every other row is a wallet that receives SOL.</p></div>
       <div><h3>The buyback row</h3>
         <p>Every coin made here includes the shared buyback treasury. The address is fixed and the row cannot be removed; you choose its share, above 0%.</p></div>
       <div><h3>How it pays out</h3>
@@ -282,9 +282,10 @@
         <span id="approvalRing" class="approval-ring" data-step="1" aria-hidden="true"><i></i><i></i><b></b></span>
         <span id="sendLabel">Sign 1 of 2: create the coin</span>
       </button></div><button type="button" id="checkAgain" class="btn-plain" hidden>Check again</button></div>
+    <p id="signNote" class="note">Sign within 45 seconds. After that, dry-run again; nothing is lost.</p>
     <p id="sendNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
-    <div id="doneBox" hidden><p>Split confirmed on chain. pump pays the rows from the creator vault when its minimum is met; a keeper requests the payout. If your split has an incinerator row, its first payout is the first SOL burn.</p>
-      <div class="row-actions"><a id="pumpLink" class="btn-plain">Your coin on pump</a><a id="verifyLink" class="btn-plain">Read the split from the chain</a><a id="collectLink" class="btn-plain">Collect fees</a></div></div>
+    <div id="doneBox" hidden><p>Split confirmed on chain. Creator fees collect in the coin’s vault on pump. A keeper requests the payout to your rows a few times a day, roughly every 5–6 hours, once pump’s minimum for the coin is met. The incinerator row’s first payout is the coin’s first SOL burn.</p>
+      <div class="row-actions"><a id="verifyLink" class="btn-plain">Open your coin page</a><a id="pumpLink" class="btn-plain">Your coin on pump</a><a id="collectLink" class="btn-plain">Collect fees</a></div></div>
   </section>
 
   <details class="launch-chain">
@@ -582,7 +583,7 @@ async function build() {
     state.built = d; state.builtAt = Date.now(); state.shares = rows.shares; state.mint = d.mint;
     $('mintAddr').textContent = d.mint; $('mintBox').hidden = false;
     var lines = ['0.25% of each transaction   Charlie Protocol, buys and burns $CHARLIE'];
-    rows.rows.forEach(function (r) { lines.push(r.pct + '% of the rest   ' + r.address + '   (' + r.bps + ' on-chain bps)'); });
+    rows.rows.forEach(function (r) { lines.push(r.pct + '% of the rest   ' + r.address); });
     var buyLine = d.buy ? '\n\nBuy at launch: up to ' + d.buy.sol + ' SOL for about ' + Math.round(d.buy.tokens).toLocaleString('en-US') + ' tokens (' + d.buy.percent_of_supply + '% of supply), in approval 1, before the split is set.' : '';
     state.summaryLines = lines;
     say('buildNote', 'Create simulated: no error. Split valid; its full simulation runs after the coin confirms.\n\nCoin: ' + d.name + ' (' + d.symbol + ')\nRent: about ' + (d.rent_lamports / 1e9).toFixed(4) + ' SOL now, then about 0.0059 SOL for the split record, plus network fees.\n\nThe permanent split:\n' + lines.join('\n') + '\n\nRounding goes to your wallet row.' + buyLine, 'good');
@@ -596,6 +597,11 @@ function timeline(id, status, label, signature) {
     var a = document.createElement('a'); a.href = 'https://solscan.io/tx/' + encodeURIComponent(signature);
     a.textContent = 'View transaction'; a.target = '_blank'; a.rel = 'noopener noreferrer'; el.appendChild(a);
   }
+}
+function showCheck() {
+  var b = $('checkAgain');
+  b.textContent = state.phase === 'review2' ? 'Retry approval 2: set the split' : 'Check again';
+  b.hidden = false;
 }
 function recovery() { return 'The split can still be set later. Keep this mint address: ' + state.mint + '. Enrollment for existing coins is at /enroll.'; }
 function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
@@ -646,7 +652,7 @@ async function prepareSplit() {
     signButton(true, 'Sign 2 of 2: set the split, permanently');
   } catch (e) {
     say('sendNote', 'The coin exists. ' + e.message + '\n\n' + recovery(), 'bad');
-    $('checkAgain').hidden = false;
+    showCheck();
   }
 }
 function done() {
@@ -655,7 +661,7 @@ function done() {
   say('sendNote', 'Done. The coin exists and its split is set, permanently.', 'good');
   $('doneBox').hidden = false;
   $('pumpLink').href = 'https://pump.fun/coin/' + encodeURIComponent(state.mint);
-  $('verifyLink').href = '/verify/' + encodeURIComponent(state.mint);
+  $('verifyLink').href = '/coin/' + encodeURIComponent(state.mint);
   $('collectLink').href = '/claim?mint=' + encodeURIComponent(state.mint);
   $('checkAgain').hidden = true; signButton(false); controls();
 }
@@ -667,7 +673,7 @@ async function confirmPending() {
   } else if (outcome === 'failed') {
     timeline(second ? 'tx2' : 'tx1', 'bad', second ? '2. Split transaction failed' : '1. Create transaction failed', second ? state.splitSig : state.createSig);
     if (second) {
-      state.phase = 'review2'; state.splitSig = null; $('checkAgain').hidden = false;
+      state.phase = 'review2'; state.splitSig = null; showCheck();
       say('sendNote', 'The split transaction failed on chain. ' + recovery(), 'bad');
     } else {
       state.locked = false; state.phase = 'draft'; state.createSig = null; invalidate(false);
@@ -684,7 +690,7 @@ async function confirmPending() {
     state.locked = false; state.phase = 'draft'; state.createSig = null; invalidate(false);
     say('sendNote', 'The create transaction never reached the chain. No coin was created. Dry-run again.', 'caution');
   } else {
-    $('checkAgain').hidden = false;
+    showCheck();
     timeline(second ? 'tx2' : 'txWait', 'active', second ? '2. Split confirmation unknown' : 'Coin confirmation unknown', signatureForPhase());
     say('sendNote', 'Still unconfirmed after two minutes. Check again; do not relaunch. Keep this coin address: ' + state.mint, 'caution');
   }
@@ -698,13 +704,42 @@ async function checkAgain() {
     else if (state.phase === 'wait1' || state.phase === 'wait2') { await confirmPending(); }
   } finally { state.busy = false; controls(); }
 }
+function relay(body) {
+  return request('/api/launch?send=1', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 20000);
+}
+// Transaction 2 only. The wallet signs; this site sends, and sends again until
+// the chain has it. Seen on mainnet 2026-09-17: a wallet's own send returned a
+// signature the chain never saw. The server checks every signature, so
+// whatever shape the wallet answers in is passed along as it is. A wallet that
+// cannot sign without sending, or answers unusably, falls back to its own send.
+async function signThenSend(p, built) {
+  var res = null;
+  try { res = await p.request({method: 'signTransaction', params: {message: built.signable}}); }
+  catch (e) { if (e && e.code === 4001) { throw e; } }
+  var signed = res && (res.transaction || res.signedTransaction || res.signature || res);
+  if (signed && typeof signed.serialize === 'function') { signed = signed.serialize(); }
+  if (signed && typeof signed !== 'string' && signed.length !== undefined) { signed = Array.from(signed); }
+  if (typeof signed === 'string' || Array.isArray(signed)) {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        var d = await relay({transaction: built.transaction, signed: signed});
+        return signatureOf(d.signature);
+      } catch (e) {
+        // "Not sent" is a verdict on the answer; anything else is the node, so ask again.
+        if (/^Not sent/.test(e.message)) { break; }
+        await sleep(1500);
+      }
+    }
+  }
+  return signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: built.signable}}));
+}
 async function send() {
   if (state.busy || (!state.built && state.phase === 'draft')) { return; }
   var second = state.phase === 'review2', p;
   if (state.phase !== 'draft' && !second) { return; }
   try { p = signingProvider(); } catch (e) { say('sendNote', e.message, 'bad'); return; }
   if (Date.now() - (second ? state.enrollAt : state.builtAt) > 45000) {
-    if (second) { state.enroll = null; signButton(false); $('checkAgain').hidden = false; }
+    if (second) { state.enroll = null; signButton(false); showCheck(); }
     else { invalidate(false); }
     say('sendNote', 'Check expired. ' + (second ? 'Check again.' : 'Dry-run again.'), 'caution'); return;
   }
@@ -714,8 +749,8 @@ async function send() {
   timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Awaiting approval' : '1. Awaiting approval');
   say('sendNote', second ? 'Approve 2 of 2 in your wallet: set the split. Permanent once it confirms.' : 'Approve 1 of 2 in your wallet: create the coin. The split is not set yet.');
   try {
-    var res = await p.request({method: 'signAndSendTransaction', params: {message: (second ? state.enroll : state.built).signable}});
-    var sig = signatureOf(res);
+    var sig = second ? await signThenSend(p, state.enroll)
+      : signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: state.built.signable}}));
     if (second) { state.splitSig = sig; } else { state.createSig = sig; }
     state.phase = second ? 'wait2' : 'wait1';
     timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Split sent; awaiting confirmation' : '1. Coin sent', sig);
@@ -726,9 +761,9 @@ async function send() {
     var rejected = e && e.code === 4001;
     if (rejected) {
       state.phase = second ? 'review2' : 'draft';
-      if (second) { state.enroll = null; $('checkAgain').hidden = false; }
+      if (second) { state.enroll = null; showCheck(); }
       else { state.locked = false; invalidate(false); }
-      say('sendNote', second ? 'Split approval cancelled. ' + recovery() : 'Cancelled. Nothing signed. Dry-run again when ready.', 'caution');
+      say('sendNote', second ? 'You cancelled approval 2. The coin exists but its split is not set; until you sign, its creator fees go where pump sends them by default. Sign it now below, or later at /enroll with this address: ' + state.mint + '.' : 'Cancelled. Nothing signed. Dry-run again when ready.', 'caution');
     } else {
       state.phase = 'unknown';
       say('sendNote', 'Wallet result unknown: ' + e.message + '\nCheck your wallet activity before doing anything else. A transaction may have been sent. Keep this coin address: ' + state.mint, 'bad');
