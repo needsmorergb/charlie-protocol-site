@@ -285,7 +285,7 @@
     <p id="signNote" class="note">Sign within 45 seconds. After that, dry-run again; nothing is lost.</p>
     <p id="sendNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
     <div id="doneBox" hidden><p>Split confirmed on chain. Creator fees collect in the coin’s vault on pump. A keeper requests the payout to your rows a few times a day, roughly every 5–6 hours, once pump’s minimum for the coin is met. The incinerator row’s first payout is the coin’s first SOL burn.</p>
-      <div class="row-actions"><a id="verifyLink" class="btn-plain">Open your coin page</a><a id="pumpLink" class="btn-plain">Your coin on pump</a></div></div>
+      <div class="row-actions"><a id="verifyLink" class="btn-plain">Open your coin page</a><a id="pumpLink" class="btn-plain">Your coin on pump</a><a id="collectLink" class="btn-plain">Collect fees</a></div></div>
   </section>
 
   <details class="launch-chain">
@@ -662,6 +662,7 @@ function done() {
   $('doneBox').hidden = false;
   $('pumpLink').href = 'https://pump.fun/coin/' + encodeURIComponent(state.mint);
   $('verifyLink').href = '/coin/' + encodeURIComponent(state.mint);
+  $('collectLink').href = '/claim?mint=' + encodeURIComponent(state.mint);
   $('checkAgain').hidden = true; signButton(false); controls();
 }
 async function confirmPending() {

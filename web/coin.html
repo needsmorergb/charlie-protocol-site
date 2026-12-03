@@ -419,12 +419,12 @@
         </dl>
       </div>
 
-      <!-- Section: X-tag launch // shown only when the metadata names a requester -->
-      <div class="sec" id="tagClaimSec" hidden>
-        <div class="sec-eyebrow">X tag</div>
-        <p class="sec-note">launched from an X tag. the requester claims their share of creator fees at /claim</p>
-        <a href="/claim" class="btn-paste" style="text-decoration: none; padding: 10px 16px; font-size: 13px;">
-          <span>Go to /claim</span>
+      <!-- Section: Collect fees -->
+      <div class="sec" id="collectSec">
+        <div class="sec-eyebrow">Collect fees</div>
+        <p class="sec-note">pump pays this coin's split rows from its creator vault once pump's minimum for the coin is met. Anyone can trigger the payout; you pay only the network fee.</p>
+        <a id="collectLink" href="/claim" class="btn-paste" style="text-decoration: none; padding: 10px 16px; font-size: 13px;">
+          <span>Collect fees</span>
         </a>
       </div>
     </div>
@@ -433,7 +433,7 @@
     <div class="action-deck">
       <div>
         <h3 style="margin: 0 0 4px 0; font-size: 16px; font-family: var(--font-display);">Want to launch or enroll a coin?</h3>
-        <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary);">Deploy a coin with built-in fee burning, or enroll an existing coin.</p>
+        <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary);">A pump.fun coin whose creator-fee split includes an incinerator row that destroys SOL, plus the protocol's 0.25% of each transaction.</p>
       </div>
       <div style="display: flex; gap: var(--sp-sm); align-items: center; flex-wrap: wrap;">
         <div class="btn-conic-glow">
@@ -651,12 +651,6 @@
       return splitRows(d).some(function (r) { return r.address === PAYOUT_TREASURY && r.bps > 0; });
     }
 
-    function showTagClaim(desc) {
-      if (typeof desc === 'string' && desc.indexOf('Requested by @') !== -1) {
-        document.getElementById('tagClaimSec').hidden = false;
-      }
-    }
-
     // The coin's own split rows: the sharing config's shareholders, with the
     // leg each row was classified as (attribution) where the record has it.
     function splitRows(d) {
@@ -694,11 +688,11 @@
       }
       if (a === PAYOUT_TREASURY && d.config && d.config.admin === LAUNCH_WALLET) {
         return { role: 'requester', color: 'var(--sol-blue)', name: 'Requester',
-          note: 'Held for the X account that requested this coin, who claims it at /claim. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
+          note: 'Held for the X account that requested this coin before tag launches ended. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
       }
       if (a === CHARLIE_OPS) {
         return { role: 'ops', color: '#B18CFF', name: 'Charlie ops',
-          note: "Pays for tag launches and Charlie's infrastructure. A spendable wallet.", link: a };
+          note: "Pays for Charlie's infrastructure. A spendable wallet.", link: a };
       }
       var creatorColors = ['#7FB2FF', '#FF6FA8', '#5EEAD4', '#E8E27A'];
       creatorSeen[a] = creatorSeen[a] !== undefined ? creatorSeen[a] : Object.keys(creatorSeen).length;
@@ -839,9 +833,7 @@
       if (figs.distributed_total !== undefined && figs.distributed_total !== null) {
         setLeg('Distributed', fmtNum(figs.distributed_total, 4, 9) + sol, 'distribute crank · all rows');
       } else {
-        setLeg('Distributed', null, isTagLaunch(d)
-          ? 'paid out by the tag bot about every 30 minutes; per-coin totals not published yet'
-          : 'paid out by the distribute crank; per-coin totals not published yet');
+        setLeg('Distributed', null, 'a keeper requests payouts a few times a day, roughly every 5–6 hours, once pump\'s minimum for the coin is met; per-coin totals not published yet');
       }
 
       // Paired token
@@ -936,6 +928,7 @@
       }
       renderCoin(data);
     });
+    document.getElementById('collectLink').href = '/claim?mint=' + encodeURIComponent(currentMint);
 
     function renderCoin(d) {
       if (d.observed_at) setText('observedStamp', 'Read: ' + fmtTime(d.observed_at));
@@ -944,8 +937,6 @@
       if (d.description) setText('coinDesc', d.description);
       if (d.name || d.symbol) document.title = (d.symbol ? sym(d.symbol) + ' ' : '') + (d.name || '') + ' — Charlie Protocol';
 
-      if (isTagLaunch(d)) document.getElementById('tagClaimSec').hidden = false;
-      else showTagClaim(d.description);
 
       var direct = d.image || d.imageUrl || d.logoURI || (d.metadata && d.metadata.image);
       if (direct) setTokenImage(direct);
@@ -974,7 +965,6 @@
         if (meta.name && !d.name) setText('coinName', meta.name);
         if (meta.symbol && !d.symbol) setText('coinSym', sym(meta.symbol));
         if (meta.description && !d.description) setText('coinDesc', meta.description);
-        showTagClaim(meta.description);
         addLinks([
           { url: meta.twitter, label: 'X' },
           { url: meta.telegram, label: 'Telegram' },

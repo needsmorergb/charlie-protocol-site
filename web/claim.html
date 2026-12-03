@@ -4,8 +4,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Claim Creator Fees from an X-Tag Launch — Charlie Protocol</title>
-    <meta name="description" content="Coins launched by tagging @CharlieSlugSOL on X hold the requester's share of creator fees. Sign in with X and claim it to a Solana wallet.">
+    <title>Collect Fees — Charlie Protocol</title>
+    <meta name="description" content="See what a coin's creator vault holds, pump's minimum for that coin, and pay out its fee split yourself. Anyone can trigger it; you pay only the network fee.">
 
     <!-- Modern Font Pairing -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -55,6 +55,7 @@
     .note a { color: var(--neon-charlie); }
 
     .warn { border-left: 2px solid var(--flame-warm); padding: 12px 16px; margin: 20px 0; font-size: 14.5px; line-height: 1.6; color: var(--text-secondary); background: rgba(255, 138, 31, 0.05); }
+    .rows { list-style: none; padding: 0; margin: 8px 0 20px; font: 400 14px/1.9 var(--font-mono); color: var(--text-secondary); }
     .signout { font: 400 13px var(--font-mono); color: var(--text-muted); }
     .signout a { color: inherit; }
 
@@ -85,8 +86,8 @@
         <span class="telemetry-value">SOLANA MAINNET-BETA</span>
       </div>
       <div class="telemetry-pill">
-        <span class="telemetry-label">CLAIMS:</span>
-        <span id="claimStatus" class="telemetry-value telemetry-value--ember font-mono">X-TAG LAUNCHES</span>
+        <span class="telemetry-label">PAYOUTS:</span>
+        <span id="claimStatus" class="telemetry-value telemetry-value--ember font-mono">ANYONE CAN TRIGGER</span>
       </div>
     </div>
   </aside>
@@ -161,76 +162,63 @@
     <div class="claim-hero">
       <div class="eyebrow">
         <span class="telemetry-led" style="background: var(--neon-charlie); box-shadow: 0 0 10px var(--neon-charlie);"></span>
-        <span>CLAIM // X-TAG LAUNCHES</span>
+        <span>COLLECT FEES // PAY OUT YOUR COIN'S SPLIT</span>
       </div>
-      <h1>Claim your share of creator fees.</h1>
+      <h1>Collect fees.</h1>
       <p>
-        coins launched by tagging @CharlieSlugSOL on X route part of their creator fees to the person who asked for the launch. that share is held here until you claim it. sign in with the X account that sent the tag, name a Solana wallet, and it is paid there.
+        pump holds a coin's creator fees in a vault until someone asks it to pay out. Enter a coin to see its split, what the vault holds and pump's minimum for that coin, then trigger the payout yourself.
       </p>
       <p class="warn">
-        after 7 days, unclaimed fees go to the $CHARLIE buy-and-burn: they are sent to the protocol's collection wallet, where they buy $CHARLIE and that $CHARLIE is burned.
+        Anyone can trigger this. You pay only the network fee; the SOL goes to the coin's split rows, not to you.
       </p>
     </div>
 
-    <p id="closedNote" class="note caution" role="status" hidden>Claims are not open yet.</p>
-    <p id="signinNote" class="note bad" role="status" aria-live="polite"></p>
-    <p id="loadNote" class="note" role="status" aria-live="polite">reading your claim...</p>
-
-    <!-- Signed out -->
-    <section class="cyber-card cyber-card--chamfer claim-card" id="signedOut" aria-labelledby="signinTitle" hidden>
+    <section class="cyber-card cyber-card--chamfer claim-card" aria-labelledby="coinTitle">
       <span class="cyber-corner cyber-corner--tl"></span>
       <span class="cyber-corner cyber-corner--br"></span>
-      <div class="eyebrow">STEP 1 // SIGN IN</div>
-      <h2 id="signinTitle">Sign in with X</h2>
-      <p>signing in only reads your X id and handle. it posts nothing and asks for no wallet key.</p>
-      <div class="row-actions">
-        <div class="btn-conic-glow">
-          <a href="/api/claim?step=login" class="btn-submit">
-            <svg class="sys-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-            <span>Sign in with X</span>
-          </a>
+      <div class="eyebrow">STEP 1 // THE COIN</div>
+      <h2 id="coinTitle">Which coin?</h2>
+      <form id="mintForm" novalidate>
+        <div class="field">
+          <label for="mintInput">Coin mint address</label>
+          <input id="mintInput" type="text" spellcheck="false" autocomplete="off" placeholder="base58 mint address">
         </div>
-      </div>
+        <div class="row-actions">
+          <button type="submit" id="checkBtn" class="btn-plain">Check this coin</button>
+        </div>
+      </form>
+      <p id="loadNote" class="note" role="status" aria-live="polite"></p>
     </section>
 
-    <!-- Signed in -->
-    <section class="cyber-card cyber-card--chamfer claim-card" id="signedIn" aria-labelledby="claimTitle" hidden>
+    <section class="cyber-card cyber-card--chamfer claim-card" id="result" aria-labelledby="resultTitle" hidden>
       <span class="cyber-corner cyber-corner--tl"></span>
       <span class="cyber-corner cyber-corner--br"></span>
-      <div class="eyebrow">YOUR CLAIM</div>
-      <h2 id="claimTitle">@<span id="handle"></span></h2>
+      <div class="eyebrow">STEP 2 // PAY OUT</div>
+      <h2 id="resultTitle">Payout status</h2>
 
       <dl class="claim-figs">
         <div class="claim-fig">
-          <dt>claimable now</dt>
-          <dd><span id="claimable">0</span> <small>SOL</small></dd>
+          <dt>creator vault holds</dt>
+          <dd><span id="vaultSol">0</span> <small>SOL</small></dd>
         </div>
         <div class="claim-fig">
-          <dt>unclaimed fees go to the buy-and-burn at</dt>
-          <dd id="burnsAt">nothing due to burn</dd>
-        </div>
-        <div class="claim-fig">
-          <dt>bound wallet</dt>
-          <dd class="addr" id="wallet">none yet. your first claim binds one.</dd>
-        </div>
-        <div class="claim-fig" id="pendingRow" hidden>
-          <dt>wallet change pending</dt>
-          <dd class="addr"><span id="walletPending"></span><br>takes effect <span id="walletReady"></span></dd>
+          <dt>pump pays out from</dt>
+          <dd><span id="minSol">unknown</span> <small id="minUnit">SOL</small></dd>
         </div>
       </dl>
+      <p id="statusLine" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
 
-      <div class="field">
-        <label for="walletInput">Solana wallet to pay</label>
-        <input id="walletInput" type="text" spellcheck="false" autocomplete="off" placeholder="base58 wallet address">
-      </div>
+      <div class="eyebrow">WHERE IT GOES</div>
+      <ul id="rows" class="rows"></ul>
+
       <div class="row-actions">
         <div class="btn-conic-glow">
-          <button type="button" id="claimBtn" class="btn-submit"><span>Claim</span></button>
+          <button type="button" id="payBtn" class="btn-submit" disabled><span id="payLabel">Pay out now</span></button>
         </div>
       </div>
-      <p class="note">naming a wallet other than the bound one starts a wallet change. the change becomes active at the ready time shown above.</p>
-      <p id="statusNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
-      <p class="signout"><a href="/api/claim?step=logout">sign out</a></p>
+      <p class="note">Anyone can trigger this. You pay only the network fee; the SOL goes to the coin's split rows, not to you. Your wallet signs one transaction; this site sends it and keeps sending the same signed bytes until the chain has them.</p>
+      <p id="payNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
+      <p id="notReady" class="note" hidden>If the vault is below pump's minimum you can leave it: the scheduled payout runs every 5-6 hours and pays it once the minimum is met.</p>
     </section>
   </main>
 
@@ -353,154 +341,150 @@
   <script>
   (function () {
     var $ = function (id) { return document.getElementById(id); };
+    var BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+    var state = { mint: '', ready: false, busy: false, data: null };
 
-    // Exact: integer lamports split at 9 digits, trailing zeros trimmed.
     function sol(lamports) {
       var digits = String(lamports == null ? 0 : lamports).trim();
-      if (!/^\d+$/.test(digits)) digits = /^\d+(\.0*)?$/.test(digits) ? digits.split('.')[0] : '0';
-      digits = digits.replace(/^0+(?=\d)/, '');
-      while (digits.length < 10) digits = '0' + digits;
-      var whole = digits.slice(0, -9).replace(/^0+(?=\d)/, '');
+      if (!/^\d+$/.test(digits)) { digits = '0'; }
+      while (digits.length < 10) { digits = '0' + digits; }
+      var whole = digits.slice(0, -9).replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
       var frac = digits.slice(-9).replace(/0+$/, '');
-      whole = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-      return frac ? whole + '.' + frac : whole;
+      return (whole || '0') + (frac ? '.' + frac : '');
     }
-    function when(epoch) {
-      if (!epoch) return '';
-      return new Date(Number(epoch) * 1000).toLocaleString();
-    }
-    function closed() {
-      $('loadNote').hidden = true;
-      $('signedOut').hidden = true;
-      $('signedIn').hidden = true;
-      $('closedNote').hidden = false;
-      $('claimStatus').textContent = 'NOT OPEN YET';
-    }
-
-    function renderStatus(s) {
-      var el = $('statusNote');
-      el.className = 'note';
-      el.textContent = '';
-      if (!s || !s.state) return;
-      if (s.state === 'queued') {
-        el.textContent = 'claim queued. it is paid on the next payout run.';
-      } else if (s.state === 'paid') {
-        el.className = 'note good';
-        el.appendChild(document.createTextNode('paid ' + sol(s.lamports) + ' SOL. '));
-        if (s.signature) {
-          var a = document.createElement('a');
-          a.href = 'https://solscan.io/tx/' + encodeURIComponent(s.signature);
-          a.target = '_blank';
-          a.rel = 'noopener noreferrer';
-          a.textContent = 'view the transaction on solscan';
-          el.appendChild(a);
-        }
-      } else if (s.state === 'held') {
-        el.className = 'note caution';
-        el.textContent = 'sent for manual review.';
-      } else if (s.state === 'refused') {
-        el.className = 'note bad';
-        el.textContent = 'refused' + (s.reason ? ': ' + s.reason : '.');
-      }
-    }
-
-    function render(me) {
-      $('loadNote').hidden = true;
-      if (!me || me.error) { closed(); return; }
-      if (!me.signed_in) {
-        $('signedIn').hidden = true;
-        $('signedOut').hidden = false;
-        return;
-      }
-      $('signedOut').hidden = true;
-      $('signedIn').hidden = false;
-      $('handle').textContent = me.handle || '';
-      $('claimable').textContent = sol(me.claimable);
-      $('burnsAt').textContent = me.burns_at ? when(me.burns_at) : 'nothing due to burn';
-      if (me.wallet) {
-        $('wallet').textContent = me.wallet;
-        if (!$('walletInput').value) $('walletInput').value = me.wallet;
-      }
-      if (me.wallet_pending) {
-        $('pendingRow').hidden = false;
-        $('walletPending').textContent = me.wallet_pending;
-        $('walletReady').textContent = me.wallet_ready_at ? when(me.wallet_ready_at) : 'soon';
-      } else {
-        $('pendingRow').hidden = true;
-      }
-      renderStatus(me.status);
-    }
-
-    async function load() {
-      try {
-        var res = await fetch('/api/claim?step=me', { cache: 'no-store', credentials: 'same-origin' });
-        if (res.status === 503) { closed(); return; }
-        var body = await res.json();
-        if (!res.ok) { closed(); return; }
-        render(body);
-      } catch (e) {
-        closed();
-      }
-    }
-
-    $('claimBtn').addEventListener('click', async function () {
-      var wallet = $('walletInput').value.trim();
-      var el = $('statusNote');
-      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
-        el.className = 'note bad';
-        el.textContent = 'that does not look like a Solana wallet address.';
-        return;
-      }
-      $('claimBtn').disabled = true;
-      try {
-        var res = await fetch('/api/claim', {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ wallet: wallet })
+    function say(id, text, tone) { var el = $(id); el.textContent = text || ''; el.className = 'note' + (tone ? ' ' + tone : ''); }
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    function request(url, init, timeout) {
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, timeout || 20000);
+      init = init || {}; init.signal = ctl.signal;
+      return fetch(url, init).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (d) {
+          if (!res.ok) { var e = Error(d.error || ('The server answered ' + res.status + '.')); e.body = d; throw e; }
+          return d;
         });
-        if (res.status === 503) { closed(); return; }
-        var body = {};
-        try { body = await res.json(); } catch (e) {}
-        if (res.ok && body.queued) {
-          renderStatus({ state: 'queued' });
-          load();
-        } else if (res.status === 429) {
-          el.className = 'note caution';
-          el.textContent = 'a claim is already queued. wait for it to finish.';
-        } else if (res.status === 401) {
-          el.className = 'note bad';
-          el.textContent = 'your sign-in expired. sign in again.';
-          load();
-        } else {
-          el.className = 'note bad';
-          el.textContent = body.error || ('the claim was not accepted (HTTP ' + res.status + ').');
-        }
-      } catch (e) {
-        el.className = 'note bad';
-        el.textContent = 'could not reach the claim service. try again.';
-      } finally {
-        $('claimBtn').disabled = false;
-      }
-    });
-
-    var SIGNIN_ERRORS = {
-      denied: 'sign-in was cancelled.',
-      expired: 'sign-in took too long, try again.',
-      x: 'X did not answer, try again.'
-    };
-    var params = new URLSearchParams(window.location.search);
-    var signinError = params.get('error');
-    if (signinError !== null) {
-      if (SIGNIN_ERRORS[signinError]) {
-        $('signinNote').textContent = SIGNIN_ERRORS[signinError];
-      }
-      params.delete('error');
-      var qs = params.toString();
-      history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : '') + window.location.hash);
+      }).finally(function () { clearTimeout(t); });
+    }
+    function provider() {
+      var p = (window.phantom && window.phantom.solana) || window.solana;
+      if (p && p.isPhantom) { return p; }
+      if (window.solflare && window.solflare.isSolflare) { return window.solflare; }
+      return p || null;
     }
 
-    load();
+    function render(d) {
+      state.data = d; state.ready = !!d.ready;
+      $('result').hidden = false;
+      $('vaultSol').textContent = sol(d.payable_lamports);
+      if (d.minimum_lamports == null) { $('minSol').textContent = 'unknown'; $('minUnit').hidden = true; }
+      else { $('minSol').textContent = sol(d.minimum_lamports); $('minUnit').hidden = false; }
+      if (d.ready) {
+        say('statusLine', 'Ready to pay out', 'good');
+      } else if (d.error && d.reason === 'refused') {
+        say('statusLine', d.error, 'bad');
+      } else {
+        say('statusLine', 'Waiting: the vault holds ' + sol(d.payable_lamports) + ' SOL, pump pays out from ' +
+          (d.minimum_lamports == null ? 'its own minimum for this coin' : sol(d.minimum_lamports) + ' SOL'), 'caution');
+      }
+      $('notReady').hidden = !!d.ready;
+      $('payBtn').disabled = !d.ready || state.busy;
+      var list = $('rows'); list.textContent = '';
+      (d.rows || []).forEach(function (r) {
+        var li = document.createElement('li');
+        var amount = r.fixed || (r.percent_of_rest == null ? '' : r.percent_of_rest + '% of the remainder');
+        var who = r.kind === 'wallet' && r.address ? ' ' + r.address.slice(0, 4) + '...' + r.address.slice(-4) : '';
+        li.textContent = r.label + who + ': ' + amount;
+        list.appendChild(li);
+      });
+      if (!d.enrolled) {
+        var li = document.createElement('li');
+        li.textContent = 'This coin has not enrolled in the protocol; the payout still goes to its rows.';
+        list.appendChild(li);
+      }
+      $('resultTitle').textContent = d.graduated ? 'Payout status (graduated coin)' : 'Payout status';
+    }
+
+    async function check(mint) {
+      state.mint = mint; $('result').hidden = true; say('payNote', '');
+      if (!BASE58.test(mint)) { say('loadNote', 'Enter a coin mint address.', 'bad'); return; }
+      say('loadNote', 'Reading the chain...');
+      try {
+        var d = await request('/api/claim?mint=' + encodeURIComponent(mint), null, 25000);
+        say('loadNote', ''); render(d);
+        history.replaceState(null, '', '/claim?mint=' + encodeURIComponent(mint));
+      } catch (e) { say('loadNote', e.message, 'bad'); }
+    }
+
+    function signatureOf(res) {
+      var sig = res && (res.signature || res);
+      if (typeof sig !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) { throw Error('The wallet returned no usable transaction signature.'); }
+      return sig;
+    }
+    function relay(body) {
+      return request('/api/launch?send=1', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 20000);
+    }
+    // The wallet signs; this site sends. A wallet that cannot sign without
+    // sending falls back to its own send.
+    async function signThenSend(p, built) {
+      var res = null;
+      try { res = await p.request({method: 'signTransaction', params: {message: built.signable}}); }
+      catch (e) { if (e && e.code === 4001) { throw e; } }
+      var signed = res && (res.transaction || res.signedTransaction || res.signature || res);
+      if (signed && typeof signed.serialize === 'function') { signed = signed.serialize(); }
+      if (signed && typeof signed !== 'string' && signed.length !== undefined) { signed = Array.from(signed); }
+      if (typeof signed === 'string' || Array.isArray(signed)) {
+        for (var attempt = 0; attempt < 3; attempt++) {
+          try {
+            var d = await relay({transaction: built.transaction, signed: signed});
+            return {signature: signatureOf(d.signature), signed: d.transaction};
+          } catch (e) {
+            if (/^Not sent/.test(e.message)) { break; }
+            await sleep(1500);
+          }
+        }
+      }
+      return {signature: signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: built.signable}})), signed: null};
+    }
+
+    async function pay() {
+      if (state.busy || !state.ready) { return; }
+      var p = provider();
+      if (!p) { say('payNote', 'No Solana wallet found. Install Phantom or Solflare, then reload.', 'bad'); return; }
+      state.busy = true; $('payBtn').disabled = true;
+      try {
+        var r = await p.connect();
+        var key = ((r && r.publicKey) || p.publicKey || '').toString();
+        if (!BASE58.test(key)) { throw Error('No usable wallet address.'); }
+        say('payNote', 'Checking the payout against the chain...');
+        var built = await request('/api/claim?mint=' + encodeURIComponent(state.mint) + '&wallet=' + encodeURIComponent(key), null, 30000);
+        if (!built.simulated || !built.signable) { throw Error('The payout was not confirmed by the server. Nothing was sent.'); }
+        say('payNote', 'Approve the transaction in your wallet. You pay only the network fee.');
+        var sent = await signThenSend(p, built);
+        say('payNote', 'Sent. Waiting for the chain to confirm...', 'caution');
+        var end = Date.now() + 90000, landed = false;
+        while (Date.now() < end) {
+          try {
+            var s = await request('/api/launch?status=' + encodeURIComponent(sent.signature) + '&mint=' + encodeURIComponent(state.mint));
+            if (s.failed) { throw Error('The chain refused the payout. Nothing was paid.'); }
+            if (s.landed) { landed = true; break; }
+          } catch (e) { if (/refused the payout/.test(e.message)) { throw e; } }
+          if (sent.signed) { relay({transaction: sent.signed}).catch(function () {}); }
+          await sleep(3000);
+        }
+        $('payNote').textContent = '';
+        var note = $('payNote'); note.className = 'note ' + (landed ? 'good' : 'caution');
+        note.appendChild(document.createTextNode(landed ? 'Paid out. ' : 'Not confirmed yet; it may still land. '));
+        var a = document.createElement('a'); a.href = 'https://solscan.io/tx/' + sent.signature; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'View the transaction';
+        note.appendChild(a);
+        await sleep(1500); state.busy = false; await check(state.mint);
+      } catch (e) {
+        say('payNote', e && e.code === 4001 ? 'You declined in the wallet. Nothing was sent.' : (e.message || 'The payout failed. Nothing was sent.'), 'bad');
+      } finally { state.busy = false; $('payBtn').disabled = !state.ready; }
+    }
+
+    $('mintForm').addEventListener('submit', function (e) { e.preventDefault(); check($('mintInput').value.trim()); });
+    $('payBtn').addEventListener('click', pay);
+    var prefill = new URLSearchParams(location.search).get('mint');
+    if (prefill) { $('mintInput').value = prefill.trim(); check(prefill.trim()); }
   })();
   </script>
 </body>
