@@ -262,6 +262,7 @@
     <div class="row-actions"><div class="btn-conic-glow"><button type="button" id="connect" class="btn-submit">Connect wallet</button></div>
       <p id="connected" class="note" role="status" aria-live="polite" aria-atomic="true" hidden>Connected: <code id="walletAddr"></code></p></div>
     <p id="walletNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div id="walletPicker" class="row-actions" hidden></div>
   </section>
 
   <section class="cyber-card cyber-card--chamfer launch-card" id="reviewBox" aria-labelledby="reviewTitle">
@@ -312,6 +313,7 @@
 </footer>
 
 <script defer src="./assets/charlie-motion.js?v=fire5"></script>
+<script src="./assets/wallet.js?v=1"></script>
 <script>
 var state = {wallet: null, toll: null, buyback: null, open: false, uri: null, built: null, mint: null,
   createSig: null, splitSig: null, enroll: null, revision: 0, busy: false, locked: false, phase: 'draft'};
@@ -338,11 +340,20 @@ async function request(url, options, timeout) {
     return d;
   } finally { clearTimeout(timer); }
 }
-function provider() {
-  var p = (window.phantom && window.phantom.solana) || window.solana;
-  if (p && p.isPhantom) { return p; }
-  if (window.solflare && window.solflare.isSolflare) { return window.solflare; }
-  return p || null;
+// Wallets come from /assets/wallet.js: any Solana wallet the browser offers.
+function wallets() { return window.CharlieWallet ? CharlieWallet.list() : []; }
+function noWallet() {
+  var box = $('walletPicker');
+  if (window.CharlieWallet && CharlieWallet.mobile()) {
+    box.textContent = '';
+    CharlieWallet.openIn(location.href).forEach(function (l) {
+      var a = document.createElement('a'); a.className = 'btn-plain'; a.href = l.href; a.textContent = 'Open in ' + l.name; box.appendChild(a);
+    });
+    box.hidden = false;
+    say('walletNote', 'No wallet in this browser. Open this page inside your wallet app’s browser, or use one of these:', 'caution');
+    return;
+  }
+  say('walletNote', 'No Solana wallet found in this browser. Install any Solana wallet extension, then reload.', 'bad');
 }
 function signButton(show, label) {
   $('send').hidden = !show; $('send').parentElement.hidden = !show;
@@ -416,18 +427,20 @@ function walletChanged(key) {
 }
 async function connect() {
   if (state.busy) { return; }
-  var p = provider();
-  if (!p) { say('walletNote', 'No Solana wallet found. Install Phantom or Solflare, then reload.', 'bad'); return; }
+  var list = wallets();
+  if (!list.length) { noWallet(); return; }
+  var entry = list[0];
+  if (list.length > 1) {
+    say('walletNote', 'Choose a wallet.');
+    entry = await CharlieWallet.choose($('walletPicker'), list);
+    if (state.busy) { return; }
+  }
   state.busy = true; controls();
   try {
-    var r = await p.connect();
-    var key = (r && r.publicKey) || p.publicKey;
-    if (!key || !validAddress(key.toString())) { throw Error('No usable wallet address.'); }
-    walletChanged(key); say('walletNote', '');
-    if (p.on && state.provider !== p) {
-      p.on('accountChanged', walletChanged); p.on('disconnect', function () { walletChanged(null); });
-    }
-    state.provider = p;
+    var session = await CharlieWallet.connect(entry);
+    if (!validAddress(session.address || '')) { throw Error('No usable wallet address.'); }
+    session.watch(walletChanged);
+    walletChanged(session.address); say('walletNote', 'Connected with ' + session.name + '.');
   } catch (e) { say('walletNote', 'Connection refused. Nothing signed.', 'bad'); }
   finally { state.busy = false; controls(); }
 }
@@ -624,11 +637,11 @@ async function waitForConfirmation(second) {
     return seen === false ? 'dropped' : 'unknown';
   } finally { $('approvalRing').dataset.waiting = 'false'; }
 }
-function signingProvider() {
-  var p = provider();
-  if (!p || !p.request) { throw Error('This wallet cannot sign from this page. Phantom or Solflare can.'); }
-  if (!p.publicKey || p.publicKey.toString() !== state.wallet) { throw Error('Reconnect the original creator wallet: ' + state.wallet); }
-  return p;
+function signingSession() {
+  var s = window.CharlieWallet && CharlieWallet.current();
+  if (!s || !(s.canSign || s.canSend)) { throw Error('Connect a wallet first.'); }
+  if (s.address !== state.wallet) { throw Error('Reconnect the original creator wallet: ' + state.wallet); }
+  return s;
 }
 function signatureOf(res) {
   var sig = res && (res.signature || res);
@@ -640,7 +653,7 @@ async function prepareSplit() {
   timeline('txWait', 'done', 'Coin confirmed');
   timeline('tx2', 'active', '2. Checking the split');
   try {
-    signingProvider();
+    signingSession();
     var d = await request('/api/enroll?' + new URLSearchParams({mint: state.mint, authority: state.wallet, shares: state.shares.join(',')}));
     if (!d.simulated || !d.signable) { throw Error('The split simulation was not confirmed by the server.'); }
     // Refuse a response for a different split, even if the endpoint reports success.
@@ -707,37 +720,15 @@ async function checkAgain() {
 function relay(body) {
   return request('/api/launch?send=1', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 20000);
 }
-// Transaction 2 only. The wallet signs; this site sends, and sends again until
+// Both transactions: the wallet signs; this site sends, and sends again until
 // the chain has it. Seen on mainnet 2026-09-17: a wallet's own send returned a
-// signature the chain never saw. The server checks every signature, so
-// whatever shape the wallet answers in is passed along as it is. A wallet that
-// cannot sign without sending, or answers unusably, falls back to its own send.
-async function signThenSend(p, built) {
-  var res = null;
-  try { res = await p.request({method: 'signTransaction', params: {message: built.signable}}); }
-  catch (e) { if (e && e.code === 4001) { throw e; } }
-  var signed = res && (res.transaction || res.signedTransaction || res.signature || res);
-  if (signed && typeof signed.serialize === 'function') { signed = signed.serialize(); }
-  if (signed && typeof signed !== 'string' && signed.length !== undefined) { signed = Array.from(signed); }
-  if (typeof signed === 'string' || Array.isArray(signed)) {
-    for (var attempt = 0; attempt < 3; attempt++) {
-      try {
-        var d = await relay({transaction: built.transaction, signed: signed});
-        return signatureOf(d.signature);
-      } catch (e) {
-        // "Not sent" is a verdict on the answer; anything else is the node, so ask again.
-        if (/^Not sent/.test(e.message)) { break; }
-        await sleep(1500);
-      }
-    }
-  }
-  return signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: built.signable}}));
-}
+// signature the chain never saw. The server checks every signature. The
+// wallet's own send is the fallback (see CharlieWallet.signThenSend).
 async function send() {
   if (state.busy || (!state.built && state.phase === 'draft')) { return; }
   var second = state.phase === 'review2', p;
   if (state.phase !== 'draft' && !second) { return; }
-  try { p = signingProvider(); } catch (e) { say('sendNote', e.message, 'bad'); return; }
+  try { p = signingSession(); } catch (e) { say('sendNote', e.message, 'bad'); return; }
   if (Date.now() - (second ? state.enrollAt : state.builtAt) > 45000) {
     if (second) { state.enroll = null; signButton(false); showCheck(); }
     else { invalidate(false); }
@@ -749,8 +740,7 @@ async function send() {
   timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Awaiting approval' : '1. Awaiting approval');
   say('sendNote', second ? 'Approve 2 of 2 in your wallet: set the split. Permanent once it confirms.' : 'Approve 1 of 2 in your wallet: create the coin. The split is not set yet.');
   try {
-    var sig = second ? await signThenSend(p, state.enroll)
-      : signatureOf(await p.request({method: 'signAndSendTransaction', params: {message: state.built.signable}}));
+    var sig = (await CharlieWallet.signThenSend(p, second ? state.enroll : state.built, relay)).signature;
     if (second) { state.splitSig = sig; } else { state.createSig = sig; }
     state.phase = second ? 'wait2' : 'wait1';
     timeline(second ? 'tx2' : 'tx1', 'active', second ? '2. Split sent; awaiting confirmation' : '1. Coin sent', sig);
@@ -758,17 +748,17 @@ async function send() {
     say('sendNote', second ? 'Split sent. Waiting for confirmation…' : 'Coin sent. Waiting for confirmation…');
     await confirmPending();
   } catch (e) {
-    var rejected = e && e.code === 4001;
-    if (rejected) {
+    var rejected = !!(e && e.rejected === true), unsent = rejected || !!(e && e.sent === false);
+    if (unsent) {
       state.phase = second ? 'review2' : 'draft';
       if (second) { state.enroll = null; showCheck(); }
       else { state.locked = false; invalidate(false); }
-      say('sendNote', second ? 'You cancelled approval 2. The coin exists but its split is not set; until you sign, its creator fees go where pump sends them by default. Sign it now below, or later at /enroll with this address: ' + state.mint + '.' : 'Cancelled. Nothing signed. Dry-run again when ready.', 'caution');
+      say('sendNote', second ? (rejected ? 'You cancelled approval 2.' : 'Approval 2 was not sent: ' + e.message) + ' The coin exists but its split is not set; until you sign, its creator fees go where pump sends them by default. Sign it now below, or later at /enroll with this address: ' + state.mint + '.' : (rejected ? 'Cancelled. Nothing signed.' : 'Nothing was sent: ' + e.message) + ' Dry-run again when ready.', 'caution');
     } else {
       state.phase = 'unknown';
       say('sendNote', 'Wallet result unknown: ' + e.message + '\nCheck your wallet activity before doing anything else. A transaction may have been sent. Keep this coin address: ' + state.mint, 'bad');
     }
-    timeline(second ? 'tx2' : 'tx1', 'bad', rejected ? 'Approval cancelled' : 'Wallet result unknown');
+    timeline(second ? 'tx2' : 'tx1', 'bad', rejected ? 'Approval cancelled' : unsent ? 'Not sent' : 'Wallet result unknown');
   } finally { state.busy = false; controls(); }
 }
 document.addEventListener('DOMContentLoaded', function () {

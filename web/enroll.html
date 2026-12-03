@@ -250,6 +250,7 @@
         </p>
       </div>
       <p id="walletNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
+      <div id="walletPicker" class="row-actions" hidden></div>
     </section>
 
     <!-- =========================================================================
@@ -455,6 +456,7 @@
   </footer>
 
   <script defer src="./assets/charlie-motion.js?v=fire5"></script>
+  <script src="./assets/wallet.js?v=1"></script>
   <script>
   var state = {
     wallet: null,
@@ -509,11 +511,20 @@
     return bytes + (s.match(/^1*/) || [''])[0].length === 32;
   }
 
-  function provider() {
-    var p = (window.phantom && window.phantom.solana) || window.solana;
-    if (p && p.isPhantom) { return p; }
-    if (window.solflare && window.solflare.isSolflare) { return window.solflare; }
-    return p || null;
+  // Wallets come from /assets/wallet.js: any Solana wallet the browser offers.
+  function wallets() { return window.CharlieWallet ? CharlieWallet.list() : []; }
+  function noWallet() {
+    var box = $('walletPicker');
+    if (window.CharlieWallet && CharlieWallet.mobile()) {
+      box.textContent = '';
+      CharlieWallet.openIn(location.href).forEach(function (l) {
+        var a = document.createElement('a'); a.className = 'btn-plain'; a.href = l.href; a.textContent = 'Open in ' + l.name; box.appendChild(a);
+      });
+      box.hidden = false;
+      say('walletNote', 'No wallet in this browser. Open this page inside your wallet app’s browser, or use one of these:', 'caution');
+      return;
+    }
+    say('walletNote', 'No Solana wallet found in this browser. Install any Solana wallet extension, then reload.', 'bad');
   }
 
   function controls() {
@@ -572,22 +583,21 @@
 
   async function connect() {
     if (state.busy) return;
-    var p = provider();
-    if (!p) {
-      say('walletNote', 'No Solana wallet found. Install Phantom or Solflare, then reload.', 'bad');
-      return;
+    var list = wallets();
+    if (!list.length) { noWallet(); return; }
+    var entry = list[0];
+    if (list.length > 1) {
+      say('walletNote', 'Choose a wallet.');
+      entry = await CharlieWallet.choose($('walletPicker'), list);
+      if (state.busy) return;
     }
     state.busy = true; controls();
     try {
-      var r = await p.connect();
-      var key = (r && r.publicKey) || p.publicKey;
-      if (!key || !validAddress(key.toString())) { throw Error('No usable wallet address.'); }
-      walletChanged(key);
-      if (p.on && state.provider !== p) {
-        p.on('accountChanged', walletChanged);
-        p.on('disconnect', function () { walletChanged(null); });
-      }
-      state.provider = p;
+      var session = await CharlieWallet.connect(entry);
+      if (!validAddress(session.address || '')) { throw Error('No usable wallet address.'); }
+      session.watch(walletChanged);
+      walletChanged(session.address);
+      say('walletNote', 'Connected with ' + session.name + '.');
       if (window.AudioEngine) window.AudioEngine.playConfirmationHum();
     } catch (e) {
       say('walletNote', 'Connection refused. Nothing signed.', 'bad');
@@ -913,11 +923,40 @@
     }
   }
 
+  async function request(url, options, timeout) {
+    var ctl = new AbortController(), timer = setTimeout(function () { ctl.abort(); }, timeout || 20000);
+    try {
+      var r = await fetch(url, Object.assign({cache: 'no-store', signal: ctl.signal}, options || {}));
+      var d = await r.json();
+      if (!r.ok || d.error) { throw Error(d.error || 'The server could not complete this request.'); }
+      return d;
+    } finally { clearTimeout(timer); }
+  }
+
+  async function landed(sig) {
+    var end = Date.now() + 90000;
+    while (Date.now() < end) {
+      try {
+        var d = await request('/api/launch?status=' + encodeURIComponent(sig) + '&mint=' + encodeURIComponent(state.mint), null, 10000);
+        if (d.failed) { throw Error('The transaction failed on chain.'); }
+        if (d.landed) { return true; }
+      } catch (e) {
+        if (/failed on chain/.test(e.message)) { throw e; }
+      }
+      await new Promise(function (resolve) { setTimeout(resolve, 3000); });
+    }
+    return false;
+  }
+
   async function send() {
     if (state.busy || !state.built) return;
-    var p = provider();
-    if (!p || !p.request) {
-      say('sendNote', 'Wallet signing unavailable in this browser. Phantom or Solflare can sign.', 'bad');
+    var p = window.CharlieWallet && CharlieWallet.current();
+    if (!p || !(p.canSign || p.canSend)) {
+      say('sendNote', 'Connect a wallet first.', 'bad');
+      return;
+    }
+    if (p.address !== state.wallet) {
+      say('sendNote', 'Reconnect the wallet you dry-ran with: ' + state.wallet, 'bad');
       return;
     }
 
@@ -938,20 +977,23 @@
     say('sendNote', 'Approve the transaction in your wallet: set the permanent split…');
 
     try {
-      var res = await p.request({
-        method: 'signAndSendTransaction',
-        params: { message: state.built.signable }
-      });
-      var sig = (res && (res.signature || res)) || '';
-      if (typeof sig !== 'string' || !sig) throw Error('No transaction signature received.');
+      // The wallet signs; this site sends and resends (POST /api/launch?send=1
+      // checks every signature). The wallet's own send is the fallback.
+      var sig = (await CharlieWallet.signThenSend(p, state.built, function (body) {
+        return request('/api/launch?send=1', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}, 20000);
+      })).signature;
       state.sig = sig;
 
       timeline('txWait', 'done', '2. Approved');
       timeline('tx2', 'active', '3. Broadcast to Solana mainnet; confirming…', sig);
       say('sendNote', 'Transaction broadcast to Solana network. Confirming…');
 
-      // Wait a moment for confirmation
-      await new Promise(function (resolve) { setTimeout(resolve, 3500); });
+      // Confirmed means the chain says so, not that time passed.
+      if (!(await landed(sig))) {
+        timeline('tx2', 'bad', '3. Sent; not confirmed yet', sig);
+        say('sendNote', 'Sent, but the chain has not confirmed it yet. Check the transaction on Solscan before trying again; a second split change will fail once the first lands.', 'caution');
+        return;
+      }
 
       timeline('tx2', 'done', '3. Confirmed on mainnet', sig);
       say('sendNote', 'Confirmed. Your coin is permanently enrolled in Charlie Protocol.', 'good');
@@ -962,10 +1004,10 @@
       if (window.AudioEngine) window.AudioEngine.playConfirmationHum();
       if (window.CharlieAnalytics) window.CharlieAnalytics.track('Coin Enrolled Successfully', { mint: state.mint });
     } catch (e) {
-      var rejected = e && (e.code === 4001 || (e.message && e.message.includes('rejected')));
+      var rejected = !!(e && e.rejected === true);
       state.locked = false;
-      if (rejected) {
-        say('sendNote', 'Signature cancelled. Nothing was changed on chain.', 'caution');
+      if (rejected || (e && e.sent === false)) {
+        say('sendNote', rejected ? 'Signature cancelled. Nothing was changed on chain.' : 'Nothing was sent: ' + e.message, 'caution');
         timeline('txWait', 'bad', '2. Signature cancelled');
       } else {
         say('sendNote', 'Wallet error: ' + (e.message || 'Unknown error'), 'bad');
