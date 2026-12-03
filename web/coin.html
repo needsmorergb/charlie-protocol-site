@@ -419,12 +419,12 @@
         </dl>
       </div>
 
-      <!-- Section: X-tag launch // shown only when the metadata names a requester -->
-      <div class="sec" id="tagClaimSec" hidden>
-        <div class="sec-eyebrow">X tag</div>
-        <p class="sec-note">This coin was launched from an X tag before tag launches ended. Its requester can claim their share at /claim.</p>
-        <a href="/claim" class="btn-paste" style="text-decoration: none; padding: 10px 16px; font-size: 13px;">
-          <span>Go to /claim</span>
+      <!-- Section: Collect fees -->
+      <div class="sec" id="collectSec">
+        <div class="sec-eyebrow">Collect fees</div>
+        <p class="sec-note">pump pays this coin's split rows from its creator vault once pump's minimum for the coin is met. Anyone can trigger the payout; you pay only the network fee.</p>
+        <a id="collectLink" href="/claim" class="btn-paste" style="text-decoration: none; padding: 10px 16px; font-size: 13px;">
+          <span>Collect fees</span>
         </a>
       </div>
     </div>
@@ -651,12 +651,6 @@
       return splitRows(d).some(function (r) { return r.address === PAYOUT_TREASURY && r.bps > 0; });
     }
 
-    function showTagClaim(desc) {
-      if (typeof desc === 'string' && desc.indexOf('Requested by @') !== -1) {
-        document.getElementById('tagClaimSec').hidden = false;
-      }
-    }
-
     // The coin's own split rows: the sharing config's shareholders, with the
     // leg each row was classified as (attribution) where the record has it.
     function splitRows(d) {
@@ -694,7 +688,7 @@
       }
       if (a === PAYOUT_TREASURY && d.config && d.config.admin === LAUNCH_WALLET) {
         return { role: 'requester', color: 'var(--sol-blue)', name: 'Requester',
-          note: 'Held for the X account that requested this coin before tag launches ended, who can claim it at /claim. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
+          note: 'Held for the X account that requested this coin before tag launches ended. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
       }
       if (a === CHARLIE_OPS) {
         return { role: 'ops', color: '#B18CFF', name: 'Charlie ops',
@@ -934,6 +928,7 @@
       }
       renderCoin(data);
     });
+    document.getElementById('collectLink').href = '/claim?mint=' + encodeURIComponent(currentMint);
 
     function renderCoin(d) {
       if (d.observed_at) setText('observedStamp', 'Read: ' + fmtTime(d.observed_at));
@@ -942,8 +937,6 @@
       if (d.description) setText('coinDesc', d.description);
       if (d.name || d.symbol) document.title = (d.symbol ? sym(d.symbol) + ' ' : '') + (d.name || '') + ' — Charlie Protocol';
 
-      if (isTagLaunch(d)) document.getElementById('tagClaimSec').hidden = false;
-      else showTagClaim(d.description);
 
       var direct = d.image || d.imageUrl || d.logoURI || (d.metadata && d.metadata.image);
       if (direct) setTokenImage(direct);
@@ -972,7 +965,6 @@
         if (meta.name && !d.name) setText('coinName', meta.name);
         if (meta.symbol && !d.symbol) setText('coinSym', sym(meta.symbol));
         if (meta.description && !d.description) setText('coinDesc', meta.description);
-        showTagClaim(meta.description);
         addLinks([
           { url: meta.twitter, label: 'X' },
           { url: meta.telegram, label: 'Telegram' },
