@@ -284,7 +284,7 @@
       </button></div><button type="button" id="checkAgain" class="btn-plain" hidden>Check again</button></div>
     <p id="sendNote" class="note" role="status" aria-live="polite" aria-atomic="true"></p>
     <div id="doneBox" hidden><p>Split confirmed on chain. pump pays the rows from the creator vault when its minimum is met; a keeper requests the payout. If your split has an incinerator row, its first payout is the first SOL burn.</p>
-      <div class="row-actions"><a id="pumpLink" class="btn-plain">Your coin on pump</a><a id="verifyLink" class="btn-plain">Read the split from the chain</a></div></div>
+      <div class="row-actions"><a id="pumpLink" class="btn-plain">Your coin on pump</a><a id="verifyLink" class="btn-plain">Read the split from the chain</a><a id="collectLink" class="btn-plain">Collect fees</a></div></div>
   </section>
 
   <details class="launch-chain">
@@ -656,6 +656,7 @@ function done() {
   $('doneBox').hidden = false;
   $('pumpLink').href = 'https://pump.fun/coin/' + encodeURIComponent(state.mint);
   $('verifyLink').href = '/verify/' + encodeURIComponent(state.mint);
+  $('collectLink').href = '/claim?mint=' + encodeURIComponent(state.mint);
   $('checkAgain').hidden = true; signButton(false); controls();
 }
 async function confirmPending() {
