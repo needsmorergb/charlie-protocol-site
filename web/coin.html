@@ -422,7 +422,7 @@
       <!-- Section: X-tag launch // shown only when the metadata names a requester -->
       <div class="sec" id="tagClaimSec" hidden>
         <div class="sec-eyebrow">X tag</div>
-        <p class="sec-note">launched from an X tag. the requester claims their share of creator fees at /claim</p>
+        <p class="sec-note">This coin was launched from an X tag before tag launches ended. Its requester can claim their share at /claim.</p>
         <a href="/claim" class="btn-paste" style="text-decoration: none; padding: 10px 16px; font-size: 13px;">
           <span>Go to /claim</span>
         </a>
@@ -433,7 +433,7 @@
     <div class="action-deck">
       <div>
         <h3 style="margin: 0 0 4px 0; font-size: 16px; font-family: var(--font-display);">Want to launch or enroll a coin?</h3>
-        <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary);">Deploy a coin with built-in fee burning, or enroll an existing coin.</p>
+        <p style="margin: 0; font-size: 13.5px; color: var(--text-secondary);">A pump.fun coin whose creator-fee split includes an incinerator row that destroys SOL, plus the protocol's 0.25% of each transaction.</p>
       </div>
       <div style="display: flex; gap: var(--sp-sm); align-items: center; flex-wrap: wrap;">
         <div class="btn-conic-glow">
@@ -694,11 +694,11 @@
       }
       if (a === PAYOUT_TREASURY && d.config && d.config.admin === LAUNCH_WALLET) {
         return { role: 'requester', color: 'var(--sol-blue)', name: 'Requester',
-          note: 'Held for the X account that requested this coin, who claims it at /claim. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
+          note: 'Held for the X account that requested this coin before tag launches ended, who can claim it at /claim. Credits unclaimed after 7 days go to the $CHARLIE buy-and-burn.', link: a };
       }
       if (a === CHARLIE_OPS) {
         return { role: 'ops', color: '#B18CFF', name: 'Charlie ops',
-          note: "Pays for tag launches and Charlie's infrastructure. A spendable wallet.", link: a };
+          note: "Pays for Charlie's infrastructure. A spendable wallet.", link: a };
       }
       var creatorColors = ['#7FB2FF', '#FF6FA8', '#5EEAD4', '#E8E27A'];
       creatorSeen[a] = creatorSeen[a] !== undefined ? creatorSeen[a] : Object.keys(creatorSeen).length;
@@ -839,9 +839,7 @@
       if (figs.distributed_total !== undefined && figs.distributed_total !== null) {
         setLeg('Distributed', fmtNum(figs.distributed_total, 4, 9) + sol, 'distribute crank · all rows');
       } else {
-        setLeg('Distributed', null, isTagLaunch(d)
-          ? 'paid out by the tag bot about every 30 minutes; per-coin totals not published yet'
-          : 'paid out by the distribute crank; per-coin totals not published yet');
+        setLeg('Distributed', null, 'a keeper requests payouts a few times a day, roughly every 5–6 hours, once pump\'s minimum for the coin is met; per-coin totals not published yet');
       }
 
       // Paired token

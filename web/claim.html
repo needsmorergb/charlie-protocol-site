@@ -4,8 +4,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <title>Claim Creator Fees from an X-Tag Launch — Charlie Protocol</title>
-    <meta name="description" content="Coins launched by tagging @CharlieSlugSOL on X hold the requester's share of creator fees. Sign in with X and claim it to a Solana wallet.">
+    <title>Claim Creator Fees from an Earlier X-Tag Launch — Charlie Protocol</title>
+    <meta name="description" content="X-tag launches have ended. Coins launched earlier through X tags still hold the requester's share of creator fees. Sign in with X and claim it to a Solana wallet.">
 
     <!-- Modern Font Pairing -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -86,7 +86,7 @@
       </div>
       <div class="telemetry-pill">
         <span class="telemetry-label">CLAIMS:</span>
-        <span id="claimStatus" class="telemetry-value telemetry-value--ember font-mono">X-TAG LAUNCHES</span>
+        <span id="claimStatus" class="telemetry-value telemetry-value--ember font-mono">EARLIER X-TAG LAUNCHES</span>
       </div>
     </div>
   </aside>
@@ -161,11 +161,11 @@
     <div class="claim-hero">
       <div class="eyebrow">
         <span class="telemetry-led" style="background: var(--neon-charlie); box-shadow: 0 0 10px var(--neon-charlie);"></span>
-        <span>CLAIM // X-TAG LAUNCHES</span>
+        <span>CLAIM // EARLIER X-TAG LAUNCHES</span>
       </div>
       <h1>Claim your share of creator fees.</h1>
       <p>
-        coins launched by tagging @CharlieSlugSOL on X route part of their creator fees to the person who asked for the launch. that share is held here until you claim it. sign in with the X account that sent the tag, name a Solana wallet, and it is paid there.
+        X-tag launches have ended. coins launched earlier through X tags route part of their creator fees to the person who asked for the launch, and that share is held here until you claim it. sign in with the X account that sent the tag, name a Solana wallet, and it is paid there.
       </p>
       <p class="warn">
         after 7 days, unclaimed fees go to the $CHARLIE buy-and-burn: they are sent to the protocol's collection wallet, where they buy $CHARLIE and that $CHARLIE is burned.
@@ -207,7 +207,7 @@
         </div>
         <div class="claim-fig">
           <dt>unclaimed fees go to the buy-and-burn at</dt>
-          <dd id="burnsAt">nothing due to burn</dd>
+          <dd id="burnsAt">nothing due</dd>
         </div>
         <div class="claim-fig">
           <dt>bound wallet</dt>
@@ -416,7 +416,7 @@
       $('signedIn').hidden = false;
       $('handle').textContent = me.handle || '';
       $('claimable').textContent = sol(me.claimable);
-      $('burnsAt').textContent = me.burns_at ? when(me.burns_at) : 'nothing due to burn';
+      $('burnsAt').textContent = me.burns_at ? when(me.burns_at) : 'nothing due';
       if (me.wallet) {
         $('wallet').textContent = me.wallet;
         if (!$('walletInput').value) $('walletInput').value = me.wallet;
