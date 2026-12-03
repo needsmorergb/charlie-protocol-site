@@ -748,7 +748,7 @@ async function send() {
     say('sendNote', second ? 'Split sent. Waiting for confirmation…' : 'Coin sent. Waiting for confirmation…');
     await confirmPending();
   } catch (e) {
-    var rejected = e && (e.rejected || CharlieWallet.rejected(e)), unsent = rejected || (e && e.sent === false);
+    var rejected = !!(e && e.rejected === true), unsent = rejected || !!(e && e.sent === false);
     if (unsent) {
       state.phase = second ? 'review2' : 'draft';
       if (second) { state.enroll = null; showCheck(); }

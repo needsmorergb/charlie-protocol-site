@@ -130,14 +130,34 @@ test('a send-only wallet sends itself; its signature bytes come back as base58',
   assert.equal(r.signature, W.base58(new Uint8Array(64).fill(1)));
 });
 
-test('a node that keeps failing falls back to the wallet’s own send', async () => {
+test('a relay that never answers with a verdict returns the transaction id for the page to confirm, without a second prompt', async () => {
   const w = standardWallet('Phantom'), {W} = load({before: [w.wallet]});
   const s = await W.connect(W.list()[0]);
   let tries = 0;
   const r = await W.signThenSend(s, BUILT, async () => { tries++; throw new Error('The chain did not take it just now'); });
-  assert.equal(r.via, 'wallet');
-  assert.equal(tries, 6);  // three for the whole transaction, three for the signature alone
-  assert.equal(w.calls.send, 1);
+  same(r, {signature: W.base58(new Uint8Array(64).fill(7)), via: 'unconfirmed'});
+  assert.equal(tries, 3);  // the whole transaction only: no verdict, so no other shape
+  assert.equal(w.calls.send, 0);
+});
+
+test('verdicts on both shapes fall back to the wallet’s own send', async () => {
+  const w = standardWallet('Phantom'), {W} = load({before: [w.wallet]});
+  const s = await W.connect(W.list()[0]);
+  let tries = 0;
+  const r = await W.signThenSend(s, BUILT, async () => { tries++; throw new Error('Not sent: signature 1 of 2 does not match this transaction.'); });
+  assert.equal(r.via, 'wallet'); assert.equal(tries, 2); assert.equal(w.calls.send, 1);
+});
+
+test('after an unanswered relay, a refused fallback is unknown, never "nothing sent"', async () => {
+  const p = {connect: async () => ({publicKey: {toString: () => ADDRESS}}), on() {},
+    request: async req => {
+      if (req.method === 'signTransaction') { return {signature: '4'.repeat(87)}; }
+      throw Object.assign(new Error('User rejected the request.'), {code: 4001});
+    }};
+  const {W} = load({legacy: {solana: p}});
+  const s = await W.connect(W.list()[0]);
+  await assert.rejects(W.signThenSend(s, BUILT, async () => { throw new Error('timeout'); }),
+    e => e.sent === 'unknown' && e.rejected === false);
 });
 
 test('injected provider: its signTransaction answer is passed to the relay as given', async () => {

@@ -1004,7 +1004,7 @@
       if (window.AudioEngine) window.AudioEngine.playConfirmationHum();
       if (window.CharlieAnalytics) window.CharlieAnalytics.track('Coin Enrolled Successfully', { mint: state.mint });
     } catch (e) {
-      var rejected = e && (e.rejected || CharlieWallet.rejected(e));
+      var rejected = !!(e && e.rejected === true);
       state.locked = false;
       if (rejected || (e && e.sent === false)) {
         say('sendNote', rejected ? 'Signature cancelled. Nothing was changed on chain.' : 'Nothing was sent: ' + e.message, 'caution');

@@ -189,9 +189,12 @@
   // signer's signature gets a second try with its own signature alone, which
   // the server writes into the transaction it built. A wallet that cannot sign
   // without sending, or whose answer cannot be sent, sends it itself.
-  // Resolves to {signature, via: 'relay'|'wallet'}. A rejection rethrows with
-  // `.rejected = true` and `.sent = false`; anything after the wallet's own
-  // send began carries `.sent = 'unknown'`.
+  // Resolves to {signature, via: 'relay'|'unconfirmed'|'wallet'}. 'unconfirmed'
+  // means the relay never answered with a verdict, so the transaction may
+  // have been sent: the signature is its id, and the page's confirmation poll
+  // decides whether it landed. Only the relay's "Not sent" verdict proves it
+  // was not. A rejection rethrows with `.rejected = true` and `.sent = false`;
+  // anything after the wallet's own send began carries `.sent = 'unknown'`.
   async function signThenSend(session, built, relay) {
     var signed = null;
     if (session.canSign) {
@@ -202,34 +205,44 @@
       }
     }
     if (typeof signed === 'string' || Array.isArray(signed)) {
-      var tries = [signed];
       // Slot zero of a serialized transaction: one length byte, then 64 bytes.
-      if (Array.isArray(signed) && signed.length > 65) { tries.push(signed.slice(1, 65)); }
-      for (var t = 0; t < tries.length; t++) {
+      // A signature alone is 64 bytes. Either way it is the transaction's id.
+      var own = Array.isArray(signed) ? (signed.length > 65 ? signed.slice(1, 65) : signed.length === 64 ? signed : null) : null;
+      var id = own ? base58(own) : null;
+      var tries = [signed];
+      if (own && own !== signed) { tries.push(own); }
+      var outcome = 'verdict';
+      for (var t = 0; t < tries.length && outcome === 'verdict'; t++) {
+        outcome = 'unknown';
         for (var attempt = 0; attempt < 3; attempt++) {
           try {
             var d = await relay({transaction: built.transaction, signed: tries[t]});
             if (validSignature(d && d.signature)) { return {signature: d.signature, via: 'relay'}; }
             break;
           } catch (e) {
-            // "Not sent" is the server's verdict on this answer; anything else
-            // is the node, so ask again.
-            if (/^Not sent/.test(e.message || '')) { break; }
-            await sleep(1500);
+            // "Not sent" is the server's verdict on this answer: try the next
+            // shape. Anything else is the node, and the send may have gone
+            // out, so ask again rather than move on.
+            if (/^Not sent/.test(e.message || '')) { outcome = 'verdict'; break; }
+            if (attempt < 2) { await sleep(1500); }
           }
         }
       }
+      if (outcome === 'unknown' && id) { return {signature: id, via: 'unconfirmed'}; }
+      var maybeSent = outcome === 'unknown';
     }
     if (!session.canSend) {
-      var none = Error('This wallet signed, but the transaction could not be sent. Nothing was sent; try again.');
-      none.sent = false; throw none;
+      var none = Error(maybeSent ? 'The site could not confirm sending this transaction; it may have been sent.'
+        : 'This wallet signed, but the transaction could not be sent. Nothing was sent; try again.');
+      none.sent = maybeSent ? 'unknown' : false; throw none;
     }
     try {
       var sig = await session.signAndSend(built);
       if (!validSignature(sig)) { throw Error('The wallet returned no usable transaction signature.'); }
       return {signature: sig, via: 'wallet'};
     } catch (e) {
-      if (rejected(e)) { e.rejected = true; e.sent = false; } else { e.sent = 'unknown'; }
+      // After an unanswered relay, a "no" here does not undo what may have gone out.
+      if (rejected(e) && !maybeSent) { e.rejected = true; e.sent = false; } else { e.rejected = false; e.sent = 'unknown'; }
       throw e;
     }
   }
